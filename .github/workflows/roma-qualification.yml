@@ -32,6 +32,10 @@ jobs:
           owner: tomato-bazel
           repositories: roma
           permission-contents: read
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '21'
       - name: Isolate Roma from Bazel and host caches
         id: environment
         shell: bash
@@ -40,7 +44,8 @@ jobs:
           scratch=$(mktemp -d "$RUNNER_TEMP/roma-qualification.XXXXXX")
           mkdir "$scratch/home" "$scratch/bin"
           ln -s "$(command -v gh)" "$scratch/bin/gh"
-          isolated_path="$scratch/bin:/usr/bin:/bin"
+          test -x "$JAVA_HOME/bin/javac"
+          isolated_path="$scratch/bin:$JAVA_HOME/bin:/usr/bin:/bin"
           if PATH="$isolated_path" command -v bazel || PATH="$isolated_path" command -v bazelisk; then
             echo "::error::Bazel must be absent from the Roma PATH."
             exit 1
@@ -60,8 +65,12 @@ jobs:
           registries: |
             https://registry.tbzl.dev
             https://bcr.bazel.build
-          build-args: //:readme_doc
-          test-args: //:gates
+          build-args: |
+            --jobs=2
+            //:readme_doc
+          test-args: |
+            --jobs=2
+            //:gates
       - name: Capture roma qualification evidence
         if: always()
         shell: bash
@@ -117,7 +126,7 @@ jobs:
           printf 'BAZEL_QUALIFICATION_ROOT=%s\n' "$scratch" >> "$GITHUB_ENV"
           bazel=(bazel --nosystem_rc --nohome_rc "--output_user_root=$scratch")
           flags=(--registry=https://registry.tbzl.dev/ --registry=https://bcr.bazel.build/
-            --remote_cache= --remote_executor= --jobs=4)
+            --remote_cache= --remote_executor= --jobs=2)
           "${bazel[@]}" build "${flags[@]}" //:readme_doc
           "${bazel[@]}" test "${flags[@]}" //:gates --test_output=errors
       - name: Capture bazel qualification evidence
